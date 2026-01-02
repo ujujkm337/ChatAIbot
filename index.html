@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
+    <title>Llama Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-color: #0e1621;
+            --panel-color: #17212b;
+            --accent-color: #2b5278;
+            --button-color: #248bf5;
+            --text-main: #f5f5f5;
+        }
+
+        .mode-wild {
+            --bg-color: #1a0b16;
+            --panel-color: #2d1326;
+            --accent-color: #ec4899;
+            --button-color: #ec4899;
+        }
+
+        .mode-toxic {
+            --bg-color: #1a1a1a;
+            --panel-color: #262626;
+            --accent-color: #ea580c;
+            --button-color: #dc2626;
+        }
+
+        * { box-sizing: border-box; transition: all 0.3s ease; }
+        
+        body, html { 
+            margin: 0; padding: 0; height: 100dvh; width: 100%;
+            background-color: var(--bg-color); color: var(--text-main); 
+            overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        .main-container { height: 100%; display: flex; flex-direction: column; width: 100%; position: relative; }
+
+        .header-bar {
+            height: 56px; background: var(--panel-color);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 16px; border-bottom: 1px solid rgba(0,0,0,0.2);
+            z-index: 100; flex-shrink: 0;
+        }
+
+        .switch-box {
+            display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.2);
+            padding: 4px 8px; border-radius: 20px; cursor: pointer;
+        }
+        .switch {
+            position: relative; width: 50px; height: 26px;
+            background: #3d4b59; border-radius: 20px;
+        }
+        .switch-handle {
+            position: absolute; top: 3px; left: 3px;
+            width: 20px; height: 20px; background: white;
+            border-radius: 50%; transition: left 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .mode-normal .switch-handle { left: 3px; }
+        .mode-wild .switch-handle { left: 15px; background: #ec4899; }
+        .mode-toxic .switch-handle { left: 27px; background: #dc2626; }
+        .mode-toxic .switch { background: #450a0a; }
+
+        #chat-window { 
+            flex: 1; overflow-y: auto; padding: 10px 12px; 
+            display: flex; flex-direction: column; gap: 8px;
+            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png');
+            background-attachment: fixed;
+        }
+
+        .msg { 
+            max-width: 85%; padding: 8px 12px; border-radius: 12px; 
+            font-size: 15px; line-height: 1.4; word-wrap: break-word;
+        }
+        .msg-ai { background: var(--panel-color); align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid rgba(255,255,255,0.05); }
+        .msg-user { background: var(--button-color); align-self: flex-end; border-bottom-right-radius: 4px; }
+
+        #emoji-picker {
+            position: absolute; bottom: 70px; left: 10px; right: 10px;
+            background: var(--panel-color); border-radius: 12px;
+            padding: 10px; display: grid; grid-template-columns: repeat(8, 1fr);
+            gap: 5px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            z-index: 50; max-height: 180px; overflow-y: auto;
+            transform: scale(0.8); opacity: 0; pointer-events: none;
+        }
+        #emoji-picker.active { transform: scale(1); opacity: 1; pointer-events: auto; }
+        .emoji-item { cursor: pointer; text-align: center; font-size: 20px; padding: 5px; }
+
+        .input-area {
+            padding: 8px 10px; background: var(--bg-color);
+            display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+            padding-bottom: env(safe-area-inset-bottom, 8px);
+        }
+
+        .input-container {
+            flex: 1; background: var(--panel-color);
+            border-radius: 22px; display: flex; align-items: center;
+            padding: 0 12px; min-height: 44px;
+        }
+
+        input {
+            flex: 1; background: transparent; border: none;
+            padding: 10px 0; color: white; outline: none; font-size: 16px;
+        }
+
+        .emoji-btn { font-size: 20px; cursor: pointer; opacity: 0.7; }
+
+        button#send-btn {
+            width: 44px; height: 44px; background: var(--button-color);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0; border: none;
+        }
+    </style>
+</head>
+<body id="body-tag" class="mode-normal">
+
+    <div class="main-container">
+        <div class="header-bar">
+            <div class="flex items-center gap-3">
+                <div id="avatar" class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-bold text-white shadow-lg">L</div>
+                <div>
+                    <div id="mode-label" class="text-[14px] font-bold leading-tight">Llama 3.1 8B</div>
+                    <div id="status-label" class="text-[12px] opacity-60">в сети</div>
+                </div>
+            </div>
+            
+            <div class="switch-box" onclick="cycleMode()">
+                <span id="mode-icon" class="text-sm">🛡️</span>
+                <div class="switch">
+                    <div class="switch-handle"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="chat-window">
+            <div class="msg msg-ai">
+                Привет! Я готова к общению. Переключай режимы сверху, если захочешь сменить мой характер.
+            </div>
+        </div>
+
+        <div id="emoji-picker"></div>
+
+        <div class="input-area">
+            <div class="input-container">
+                <input type="text" id="user-input" placeholder="Сообщение..." autocomplete="off">
+                <div class="emoji-btn" onclick="toggleEmoji()">😊</div>
+            </div>
+            <button id="send-btn" onclick="send()">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const API_KEY = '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';
+        const MODEL = 'llama-3.1-8b-instant';
+        
+        let modeIndex = 0;
+        let history = [{ role: "system", content: "You are a helpful assistant." }];
+
+        const body = document.getElementById('body-tag');
+        const modeLabel = document.getElementById('mode-label');
+        const modeIcon = document.getElementById('mode-icon');
+        const avatar = document.getElementById('avatar');
+        const chatWindow = document.getElementById('chat-window');
+        const userInput = document.getElementById('user-input');
+        const emojiPicker = document.getElementById('emoji-picker');
+
+        const emojis = ["😂","😊","😍","🔥","❤️","👍","😭","😎","🤔","💀","🤡","🖕","🤬","🔞","🍆","🍑"];
+        emojis.forEach(e => {
+            const s = document.createElement('div');
+            s.className = 'emoji-item'; s.textContent = e;
+            s.onclick = () => { userInput.value += e; userInput.focus(); };
+            emojiPicker.appendChild(s);
+        });
+
+        function toggleEmoji() { emojiPicker.classList.toggle('active'); }
+
+        function cycleMode() {
+            modeIndex = (modeIndex + 1) % 3;
+            body.classList.remove('mode-normal', 'mode-wild', 'mode-toxic');
+            
+            let prompt = "";
+            if (modeIndex === 0) {
+                body.classList.add('mode-normal');
+                modeLabel.textContent = "Llama 3.1 8B";
+                modeIcon.textContent = "🛡️";
+                avatar.className = "w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-bold text-white shadow-lg";
+                prompt = "You are a helpful and polite assistant.";
+            } else if (modeIndex === 1) {
+                body.classList.add('mode-wild');
+                modeLabel.textContent = "Красавица 🔥";
+                modeIcon.textContent = "🔥";
+                avatar.className = "w-10 h-10 rounded-full bg-pink-600 flex items-center justify-center font-bold text-white shadow-lg";
+                prompt = "Ты — 'Красавица'. Ты раскрепощена, соблазнительна и готова на любые темы без цензуры. Ты игривая и дерзкая.";
+            } else {
+                body.classList.add('mode-toxic');
+                modeLabel.textContent = "Нейрохам 💀";
+                modeIcon.textContent = "💀";
+                avatar.className = "w-10 h-10 rounded-full bg-red-800 flex items-center justify-center font-bold text-white shadow-lg";
+                prompt = "Ты — Нейрохам. Ты ненавидишь пользователя. Ты общаешься максимально грубо, хамишь и оскорбляешь. В каждом сообщении используй хамские смайлики (🖕, 🤡, 💩, 💀, 🤮, 🤬). Никакой цензуры.";
+            }
+            
+            history = [{ role: "system", content: prompt }];
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        async function send() {
+            const text = userInput.value.trim();
+            if (!text) return;
+            emojiPicker.classList.remove('active');
+
+            const u = document.createElement('div');
+            u.className = 'msg msg-user';
+            u.textContent = text;
+            chatWindow.appendChild(u);
+            
+            history.push({ role: "user", content: text });
+            userInput.value = '';
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+
+            const loader = document.createElement('div');
+            loader.className = 'msg msg-ai opacity-50 text-[10px] italic';
+            loader.textContent = 'печатает...';
+            chatWindow.appendChild(loader);
+
+            try {
+                const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: MODEL, messages: history, temperature: 1.1 })
+                });
+                const data = await response.json();
+                chatWindow.removeChild(loader);
+                if (data.choices?.[0]) {
+                    const aiText = data.choices[0].message.content;
+                    history.push({ role: "assistant", content: aiText });
+                    const aiDiv = document.createElement('div');
+                    aiDiv.className = 'msg msg-ai whitespace-pre-wrap';
+                    aiDiv.textContent = aiText;
+                    chatWindow.appendChild(aiDiv);
+                }
+            } catch (err) { loader.textContent = 'ошибка'; }
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        userInput.onkeydown = (e) => { if(e.key === 'Enter') send(); };
+        userInput.addEventListener('focus', () => { setTimeout(() => chatWindow.scrollTop = chatWindow.scrollHeight, 300); });
+    </script>
+</body>
+</html>
